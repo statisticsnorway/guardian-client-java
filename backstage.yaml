@@ -1,0 +1,19 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: guardian-client-java
+  title: Guardian client (Java)
+  description: Java client library for retrieving access tokens from Maskinporten Guardian.
+  tags:
+    - java
+    - maven
+    - maskinporten
+  annotations:
+    github.com/project-slug: statisticsnorway/guardian-client-java
+spec:
+  type: library
+  lifecycle: production
+  owner: dftjen-developers
+  system: maskinporten-guardian
+  dependsOn:
+    - component:maskinporten-guardian
