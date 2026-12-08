@@ -1,0 +1,69 @@
+name: Trivy Security Scan
+
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - "**/*.md"
+      - ".editorconfig"
+      - ".gitignore"
+      - ".gitattributes"
+  # No paths-ignore on pull_request: this check is meant to be required, so it must always report.
+  pull_request:
+    branches:
+      - master
+  schedule:
+    - cron: '0 6 * * 1'  # Every Monday at 06:00 UTC, to catch new CVEs in unchanged dependencies
+  workflow_dispatch:
+
+concurrency:
+  # Scope concurrency per event type so that a push to master does not cancel
+  # an in-flight pull_request scan.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trivy:
+    # This is a library with no container image, so a filesystem scan covers it:
+    # Maven dependencies (vuln), committed secrets (secret) and config files (misconfig).
+    name: Trivy Vulnerability Scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Fail build on Critical/High Vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'fs'
+          format: 'table'
+          scan-ref: '.'
+          scanners: 'vuln,secret,misconfig'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: 1
+
+      - name: Run Trivy for the Security tab
+        # Runs even when the step above fails, so findings still show up under Security.
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'fs'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          scan-ref: '.'
+          scanners: 'vuln,secret,misconfig'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          skip-setup-trivy: true
+
+      - name: Upload Trivy results to GitHub Security tab
+        if: ${{ !cancelled() }}
+        uses: github/codeql-action/upload-sarif@e46ed2cbd01164d986452f91f178727624ae40d7 # v4.35.3
+        with:
+          sarif_file: 'trivy-results.sarif'
